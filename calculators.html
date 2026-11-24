@@ -347,7 +347,7 @@
     <!-- Water Change Dilution Calculator -->
     <div class="calc-panel card" id="calc-waterchange">
       <div class="card-title" style="margin-bottom:.25rem;">Water Change Dilution Calculator</div>
-      <p class="text-sm text-muted mb-md">How much a water change will dilute a parameter (e.g. nitrate, phosphate).</p>
+      <p class="text-sm text-muted mb-md">What a parameter (e.g. nitrate, phosphate) will read after a water change. Assumes the new saltwater has none of it.</p>
       <div style="display:flex;flex-direction:column;gap:1rem;">
         <div class="form-row">
           <div class="form-group">
@@ -359,15 +359,9 @@
             <input type="number" class="form-control" id="wc-change" placeholder="10">
           </div>
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Current Parameter Value</label>
-            <input type="number" class="form-control" id="wc-current" placeholder="20" step="any">
-          </div>
-          <div class="form-group">
-            <label class="form-label">New Water Value</label>
-            <input type="number" class="form-control" id="wc-new-water" value="0" step="any">
-          </div>
+        <div class="form-group">
+          <label class="form-label">Current Parameter Value</label>
+          <input type="number" class="form-control" id="wc-current" placeholder="20" step="any">
         </div>
         <button class="btn btn-primary" onclick="calcWaterChange()">Calculate</button>
         <div class="calc-result hidden" id="wc-result">
@@ -533,10 +527,10 @@
     const tankVol  = parseFloat(document.getElementById('wc-volume').value);
     const wcVol    = parseFloat(document.getElementById('wc-change').value);
     const curr     = parseFloat(document.getElementById('wc-current').value);
-    const newWater = parseFloat(document.getElementById('wc-new-water').value);
-    if (!tankVol || !wcVol || isNaN(curr) || isNaN(newWater)) return alert('Please fill all fields.');
+    if (!tankVol || !wcVol || isNaN(curr)) return alert('Please fill all fields.');
+    if (wcVol > tankVol) return alert('Water change can’t be larger than the tank volume.');
     const pct   = wcVol / tankVol;
-    const after = curr * (1 - pct) + newWater * pct;
+    const after = curr * (1 - pct);  // new water assumed to contain none of the parameter
     const pctChange = ((curr - after) / curr * 100).toFixed(1);
     showResult('wc-result',
       after.toFixed(2),
