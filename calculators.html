@@ -73,19 +73,40 @@
 
     <!-- Salt Mix Calculator -->
     <div class="calc-panel active card" id="calc-saltmix">
-      <div class="card-title" style="margin-bottom:.25rem;">Salt Mix Calculator</div>
-      <p class="text-sm text-muted mb-md">How many grams of Instant Ocean Original to mix for 1.026 SG (35 ppt) at 77°F.</p>
+      <div class="card-title" style="margin-bottom:.25rem;">Salt Mix / Raise Salinity</div>
+      <p class="text-sm text-muted mb-md">How much Instant Ocean to add to bring water from its current SG up to a target SG (water at 77°F).</p>
       <div style="display:flex;flex-direction:column;gap:1rem;">
         <div class="form-group">
           <label class="form-label">Volume of Water (gallons)</label>
           <select class="form-select" id="salt-gallons"></select>
         </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Current SG</label>
+            <input type="number" class="form-control" id="salt-sg-current" value="1.0250" step=".0001" min="1.0000" max="1.0400">
+            <div class="form-hint">1.0000 = fresh RO/DI</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Target SG</label>
+            <input type="number" class="form-control" id="salt-sg-target" value="1.0260" step=".0001" min="1.0000" max="1.0400">
+            <div class="form-hint">Typical reef: 1.0250–1.0260</div>
+          </div>
+        </div>
         <div class="calc-result" id="salt-result">
-          <div class="result-value" id="salt-result-val"></div>
-          <div class="result-label">grams of Instant Ocean Original</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+            <div>
+              <div class="result-value" id="salt-result-spoons"></div>
+              <div class="result-label" id="salt-result-spoons-label">Tbsp / tsp</div>
+            </div>
+            <div>
+              <div class="result-value" id="salt-result-grams"></div>
+              <div class="result-label">grams</div>
+            </div>
+          </div>
+          <div class="result-label" id="salt-result-note" style="margin-top:.5rem;"></div>
         </div>
         <div class="alert alert-info text-sm">
-          💡 Mix salt fully before checking SG. Verify with a calibrated refractometer — temperature affects readings.
+          💡 Spoon measures are approximate (dry salt packs differently) — weigh it if you can. Add in stages, let it fully dissolve and circulate, then re-check with a calibrated refractometer.
         </div>
       </div>
     </div>
@@ -445,17 +466,17 @@
   }
 
   // ── Salinity Converter ────────────────────────────────────
-  // At 25°C: SG ≈ 1 + (salinity_ppt × 0.000714)
+  // Uses the same 25°C/25°C conversion as the salt calculator (35 ppt ≈ 1.0264)
   function convertSalinityFromPpt() {
     const ppt = parseFloat(document.getElementById('sal-ppt').value);
     if (isNaN(ppt)) return;
-    const sg = 1 + (ppt * 0.000714);
+    const sg = pptToSg(ppt);
     document.getElementById('sal-sg').value = sg.toFixed(4);
   }
   function convertSalinityFromSG() {
     const sg = parseFloat(document.getElementById('sal-sg').value);
     if (isNaN(sg)) return;
-    const ppt = (sg - 1) / 0.000714;
+    const ppt = sgToPpt(sg);
     document.getElementById('sal-ppt').value = ppt.toFixed(1);
   }
 
@@ -523,8 +544,21 @@
     );
   }
 
-  // ── Salt Mix Calculator ───────────────────────────────────
-  // 35 g/L × 3.785 L/gal = 132.475 g/gal for Instant Ocean Original at 1.026 SG
+  // ── Salt Mix / Raise Salinity Calculator ──────────────────
+  // SG here is the reef-hobby convention: refractometer SG at 25°C (77°F)
+  // relative to pure water at 25°C, so 35 ppt ≈ 1.0264.
+  // Seawater density at 25°C ≈ 997.05 + 0.7511·S kg/m³ (UNESCO EOS-80,
+  // linearised; exact at S=0 and S=35).
+  const RHO_FW_25   = 997.05;   // pure water at 25°C, kg/m³
+  const RHO_SLOPE   = 0.7511;   // kg/m³ per ppt at 25°C
+  // Estimates, not manufacturer figures — tweak if your mixes run high/low:
+  const IO_PRODUCT_FACTOR = 1.05; // g of dry Instant Ocean per g of dissolved salt (moisture/hydrates)
+  const IO_G_PER_ML       = 1.10; // bulk density of dry Instant Ocean, g/mL
+  const ML_PER_TSP = 4.929, L_PER_GAL = 3.78541;
+
+  function sgToPpt(sg) { return (sg - 1) * RHO_FW_25 / RHO_SLOPE; }
+  function pptToSg(ppt) { return 1 + ppt * RHO_SLOPE / RHO_FW_25; }
+
   (function buildSaltSelect() {
     const sel = document.getElementById('salt-gallons');
     for (let g = 0.5; g <= 50; g += 0.5) {
@@ -534,14 +568,73 @@
       opt.textContent = `${label} gallon${g === 1 ? '' : 's'}`;
       sel.appendChild(opt);
     }
-    sel.addEventListener('change', calcSaltMix);
+    sel.value = '3';
+    ['salt-gallons', 'salt-sg-current', 'salt-sg-target'].forEach(id => {
+      document.getElementById(id).addEventListener('input', calcSaltMix);
+    });
     calcSaltMix();
   })();
 
+  // Round tsp to the nearest 1/4 and express as "X Tbsp + Y tsp"
+  function formatSpoons(tsp) {
+    const q = Math.round(tsp * 4) / 4;
+    const frac = n => {
+      const whole = Math.floor(n), r = n - whole;
+      const f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[r] || '';
+      return (whole ? whole : '') + f || '0';
+    };
+    const tbsp = Math.floor(q / 3);
+    const rem  = q - tbsp * 3;
+    if (!tbsp) return `${frac(rem)} tsp`;
+    return rem ? `${tbsp} Tbsp + ${frac(rem)} tsp` : `${tbsp} Tbsp`;
+  }
+
   function calcSaltMix() {
     const gallons = parseFloat(document.getElementById('salt-gallons').value);
-    const grams = (gallons * 3.785 * 35).toFixed(1);
-    document.getElementById('salt-result-val').textContent = grams + 'g';
+    const sg1 = parseFloat(document.getElementById('salt-sg-current').value);
+    const sg2 = parseFloat(document.getElementById('salt-sg-target').value);
+    const spoonsEl = document.getElementById('salt-result-spoons');
+    const spoonsLbl = document.getElementById('salt-result-spoons-label');
+    const gramsEl  = document.getElementById('salt-result-grams');
+    const noteEl   = document.getElementById('salt-result-note');
+    noteEl.textContent = '';
+    spoonsLbl.textContent = 'Tbsp / tsp';
+
+    if (!gallons || isNaN(sg1) || isNaN(sg2) || sg1 < 1 || sg2 < 1) {
+      spoonsEl.textContent = '—'; gramsEl.textContent = '—';
+      return;
+    }
+    const s1 = sgToPpt(sg1), s2 = sgToPpt(sg2);
+
+    if (s2 <= s1) {
+      // Target is at/below current: dilute with fresh water instead (salt mass conserved)
+      spoonsEl.textContent = '0';
+      gramsEl.textContent = '0';
+      if (s2 < s1) {
+        const mass1 = gallons * L_PER_GAL * pptToSg(s1) * RHO_FW_25 / 1000; // kg of solution
+        const addKg = mass1 * (s1 / s2 - 1);                                // kg of fresh water to add
+        const addGal = addKg / (RHO_FW_25 / 1000) / L_PER_GAL;
+        noteEl.textContent = `Already above target — add about ${addGal.toFixed(2)} gal of RO/DI to bring it down.`;
+      }
+      return;
+    }
+
+    // Mass of pure water in the current volume stays fixed; add salt to reach s2.
+    const solutionKg = gallons * L_PER_GAL * (RHO_FW_25 + RHO_SLOPE * s1) / 1000;
+    const waterKg    = solutionKg * (1 - s1 / 1000);
+    const saltPerKgWater = s => 1000 * s / (1000 - s);           // g salt per kg water
+    const dissolvedG = waterKg * (saltPerKgWater(s2) - saltPerKgWater(s1));
+    const productG   = dissolvedG * IO_PRODUCT_FACTOR;
+    const tsp        = productG / IO_G_PER_ML / ML_PER_TSP;
+
+    gramsEl.textContent  = productG >= 100 ? Math.round(productG) + 'g' : productG.toFixed(1) + 'g';
+    spoonsEl.textContent = formatSpoons(tsp);
+    if (tsp >= 12) {
+      const cups = tsp / 48;
+      noteEl.textContent = `≈ ${cups.toFixed(2)} cups · ${s1.toFixed(1)} → ${s2.toFixed(1)} ppt`;
+    } else {
+      noteEl.textContent = `${s1.toFixed(1)} → ${s2.toFixed(1)} ppt`;
+    }
   }
 
   // ── Helper ────────────────────────────────────────────────
