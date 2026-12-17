@@ -3,15 +3,18 @@
 // ============================================================
 
 export const DEFAULT_PARAMETERS = [
-  { key: 'alkalinity',  name: 'Alkalinity',   unit: 'dKH',  min: 7,    max: 12,   decimals: 1, enabled: true  },
-  { key: 'calcium',     name: 'Calcium',       unit: 'ppm',  min: 380,  max: 450,  decimals: 0, enabled: true  },
+  { key: 'alkalinity',  name: 'Alkalinity',   unit: 'dKH',  min: 8,    max: 9.5,  decimals: 1, enabled: true  },
+  { key: 'calcium',     name: 'Calcium',       unit: 'ppm',  min: 400,  max: 430,  decimals: 0, enabled: true  },
   { key: 'magnesium',   name: 'Magnesium',     unit: 'ppm',  min: 1250, max: 1350, decimals: 0, enabled: true  },
-  { key: 'nitrate',     name: 'Nitrate',       unit: 'ppm',  min: 2,    max: 10,   decimals: 2, enabled: true  },
-  { key: 'phosphate',   name: 'Phosphate',     unit: 'ppm',  min: 0.05, max: 0.15, decimals: 3, enabled: true  },
+  { key: 'nitrate',     name: 'Nitrate',       unit: 'ppm',  min: 5,    max: 15,   decimals: 2, enabled: true  },
+  { key: 'phosphate',   name: 'Phosphate',     unit: 'ppm',  min: 0.1,  max: 0.3,  decimals: 3, enabled: true  },
   { key: 'ph',          name: 'pH',            unit: '',     min: 7.8,  max: 8.5,  decimals: 2, enabled: true  },
-  { key: 'salinity',    name: 'Salinity',      unit: 'SG',   min: 1.024,max: 1.026,decimals: 4, enabled: true  },
+  { key: 'salinity',    name: 'Salinity',      unit: 'SG',   min: 1.025,max: 1.026,decimals: 4, enabled: true  },
   { key: 'temperature', name: 'Temperature',   unit: '°F',   min: 76,   max: 80,   decimals: 1, enabled: true  },
 ];
+
+// Bump when DEFAULT_PARAMETERS ranges change, so saved settings pick up the new ranges once.
+const RANGES_VERSION = 2;
 
 // ── Nav active state ──────────────────────────────────────
 export function setActiveNav(page) {
@@ -99,13 +102,24 @@ export function statusLabel(status) {
 export function loadParamSettings() {
   try {
     const raw = localStorage.getItem('reef_params');
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const params = JSON.parse(raw);
+      if (Number(localStorage.getItem('reef_params_ranges_v')) < RANGES_VERSION) {
+        for (const p of params) {
+          const d = DEFAULT_PARAMETERS.find(dp => dp.key === p.key);
+          if (d) { p.min = d.min; p.max = d.max; }
+        }
+        saveParamSettings(params);
+      }
+      return params;
+    }
   } catch {}
   return DEFAULT_PARAMETERS.map(p => ({ ...p }));
 }
 
 export function saveParamSettings(params) {
   localStorage.setItem('reef_params', JSON.stringify(params));
+  localStorage.setItem('reef_params_ranges_v', String(RANGES_VERSION));
 }
 
 export function enabledParams() {
